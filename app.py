@@ -270,8 +270,6 @@ def render_system():
 
 def require_login():
     import time
-    from src.auth import validate_users
-
     if "security_user" not in st.session_state:
         st.session_state["security_user"] = None
     if "security_login_failures" not in st.session_state:
@@ -283,7 +281,35 @@ def require_login():
         configured_users = st.secrets.get("USERS", [])
     except Exception:
         configured_users = []
-    users, config_errors = validate_users(configured_users)
+    # Validate locally so a cached Streamlit deployment can still start.
+    import re
+    users, config_errors, seen_usernames = [], [], set()
+    if not isinstance(configured_users, (list, tuple)) or not configured_users:
+        config_errors.append("Add at least one [[USERS]] account in Streamlit Secrets.")
+    else:
+        hash_pattern = re.compile(r"^pbkdf2_sha256\\$[A-Za-z0-9_-]{16,}\\$[A-Za-z0-9_-]{40,}$")
+        for index, configured_user in enumerate(configured_users, start=1):
+            if not isinstance(configured_user, dict):
+                config_errors.append(f"USERS entry {index} must be a TOML table.")
+                continue
+            username_value = str(configured_user.get("username", "")).strip()
+            role_value = str(configured_user.get("role", "")).strip().lower()
+            hash_value = configured_user.get("password_hash", "")
+            normalized_name = username_value.casefold()
+            if not username_value:
+                config_errors.append(f"USERS entry {index} is missing username.")
+                continue
+            if normalized_name in seen_usernames:
+                config_errors.append(f"Duplicate username configured: {username_value}.")
+                continue
+            seen_usernames.add(normalized_name)
+            if role_value not in {"admin", "analyst", "viewer"}:
+                config_errors.append(f"USERS entry {index} has an invalid role; use admin, analyst, or viewer.")
+                continue
+            if not isinstance(hash_value, str) or not hash_pattern.fullmatch(hash_value):
+                config_errors.append(f"USERS entry {index} has an invalid password_hash; generate it with the project script.")
+                continue
+            users.append({"username": username_value, "role": role_value, "password_hash": hash_value})
     if not users or config_errors:
         st.title("🛡️ Security AI — Authentication Setup")
         st.error("The dashboard is locked because the USERS configuration is missing or invalid.")
