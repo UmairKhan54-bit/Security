@@ -1,77 +1,222 @@
+"""Security AI analyst workbench.
+
+The built-in demo uses synthetic data and is explicitly not live network monitoring.
+Real deployments require an authorized telemetry collector and validated production model.
+"""
 import json
+import platform
+from datetime import datetime, timezone
+
 import pandas as pd
 import streamlit as st
-from src.unsw_pipeline import read_csv_upload, audit_frame, prepare_labels, run_official_experiments, make_eda_figures
 
-st.set_page_config(page_title="Security AI - UNSW-NB15", page_icon="🛡️", layout="wide")
-st.title("Cybersecurity Network Traffic Classification")
-st.caption("Programming for Artificial Intelligence | Fall 2026 | UNSW-NB15")
-st.warning("Academic prototype only. Predictions support human review; they are not proof of attacks and must not trigger automatic blocking.")
-with st.sidebar:
-    st.header("Official benchmark files")
-    train_file=st.file_uploader("1. UNSW-NB15 training CSV",type=["csv"],key="train")
-    test_file=st.file_uploader("2. UNSW-NB15 testing CSV",type=["csv"],key="test")
-    st.markdown("[Official UNSW-NB15 dataset page](https://research.unsw.edu.au/projects/unsw-nb15-dataset)")
-    st.caption("Do not upload private logs, credentials, personal data or packet payloads.")
-if not train_file or not test_file:
-    st.info("Upload both official labelled CSV partitions. Synthetic demo data is not substituted for benchmark results.")
-    st.markdown("### Workflow")
-    st.write("Dataset audit → EDA → three supervised experiments → held-out metrics → human-review recommendation.")
-    st.write("Presentation content: docs/presentation_slides.md")
-    st.stop()
-try:
-    train=read_csv_upload(train_file); test=read_csv_upload(test_file)
-    train_clean=prepare_labels(train); test_clean=prepare_labels(test)
-except Exception as exc:
-    st.error(f"Dataset validation failed: {exc}"); st.stop()
-audit_tab,eda_tab,model_tab,method_tab=st.tabs(["Dataset Audit","EDA","Experiments & Metrics","Methodology"])
-with audit_tab:
-    st.subheader("Audit of uploaded files")
-    audits={}
-    left,right=st.columns(2)
-    for col,frame,name in [(left,train,train_file.name),(right,test,test_file.name)]:
-        report=audit_frame(frame,name); audits[name]=report
-        with col:
-            st.markdown(f"**{name}**")
-            st.metric("Rows",f"{report['rows']:,}"); st.metric("Columns",report["columns"]); st.metric("Duplicate rows",f"{report['duplicate_rows']:,}")
-            st.write("Target counts",report["target_counts"]); st.write("Missing values",report["missing_values"])
-    st.download_button("Download audit JSON",json.dumps(audits,indent=2),"dataset_audit.json","application/json")
-    st.caption("Hash is based on parsed CSV re-serialization. Record the official download date and source terms separately.")
-with eda_tab:
-    st.subheader("Exploratory analysis - training partition")
-    st.write(f"Valid labelled training records: {len(train_clean):,}")
-    figs=make_eda_figures(train_clean)
-    for fig in figs: st.pyplot(fig,clear_figure=True)
-    if len(figs)<4: st.warning("Fewer than four distinct plots could be generated from these columns. Inspect schema and document the limitation.")
-with model_tab:
-    st.subheader("Three supervised experiments")
-    st.write("Official test partition is kept separate. All preprocessing is fitted on training data only.")
-    if st.button("Run all experiments",type="primary"):
-        with st.spinner("Training Logistic Regression, Random Forest and Extra Trees..."):
-            try:
-                metrics,models=run_official_experiments(train_clean,test_clean)
-                st.session_state["unsw_metrics"]=metrics; st.session_state["unsw_models"]=models
-            except Exception as exc: st.error(f"Training failed: {exc}")
-    if "unsw_metrics" in st.session_state:
-        metrics=st.session_state["unsw_metrics"]
-        st.dataframe(metrics,use_container_width=True)
-        st.download_button("Download actual metrics CSV",metrics.to_csv(index=False),"unsw_nb15_metrics.csv","text/csv")
-        st.subheader("Confusion matrices")
-        for item in st.session_state["unsw_models"]:
-            st.markdown(f"**{item['name']}**")
-            st.dataframe(pd.DataFrame(item["confusion_matrix"],index=["Actual normal","Actual attack"],columns=["Predicted normal","Predicted attack"]))
-    else: st.info("Run the experiments after reviewing the dataset audit.")
-with method_tab:
+from src.data_io import generate_synthetic_flows, load_and_validate_flows
+from src.model import run_experiments, score_batch
+from src.unsw_pipeline import (
+    read_csv_upload, audit_frame, prepare_labels,
+    run_official_experiments, make_eda_figures,
+)
+
+st.set_page_config(
+    page_title="Security AI | Network Threat Triage",
+    page_icon="🛡️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.markdown("""
+<style>
+.block-container {padding-top: 1.5rem; padding-bottom: 2rem;}
+[data-testid="stMetric"] {background: rgba(120,120,120,.07); padding: 14px; border-radius: 10px;}
+</style>
+""", unsafe_allow_html=True)
+
+@st.cache_data
+def demo_data():
+    return generate_synthetic_flows(1200, seed=42)
+
+@st.cache_resource
+def demo_models():
+    return run_experiments(demo_data())
+
+def risk_label(value):
+    if value >= 0.80:
+        return "High"
+    if value >= 0.50:
+        return "Elevated"
+    return "Low"
+
+def render_overview():
+    st.title("🛡️ Security Operations Dashboard")
+    st.caption("Network traffic analytics · ML-assisted triage · Human-in-the-loop review")
+    st.warning(
+        "DEMO MODE — the dashboard below uses generated synthetic records. "
+        "It is not connected to a live network and does not represent real incidents."
+    )
+    data = demo_data()
+    scored = score_batch(demo_models()[-1].pipeline, data.drop(columns=["is_attack"]), use_ratios=True)
+    suspicious = scored[scored["triage_verdict"] == "SUSPICIOUS"]
+    a, b, c, d = st.columns(4)
+    a.metric("Flows analysed", f"{len(scored):,}", "Synthetic demo")
+    b.metric("Flagged for review", f"{len(suspicious):,}")
+    c.metric("High model scores", f"{(scored['ml_risk_score'] >= .80).sum():,}")
+    d.metric("Data source", "Simulation")
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Triage distribution")
+        st.bar_chart(scored["triage_verdict"].value_counts())
+    with right:
+        st.subheader("Risk score bands")
+        bands = pd.cut(scored["ml_risk_score"], bins=[-0.001,.5,.8,1.001],
+                       labels=["Low","Elevated","High"]).value_counts().reindex(["Low","Elevated","High"])
+        st.bar_chart(bands)
+    st.subheader("Latest items requiring review")
+    view = suspicious.sort_values("ml_risk_score", ascending=False).head(10).copy()
+    view["risk_level"] = view["ml_risk_score"].map(risk_label)
+    st.dataframe(view[["risk_level","ml_risk_score","protocol","service","requests_per_min","error_rate","triage_verdict"]],
+                 use_container_width=True, hide_index=True)
+    st.caption("Scores are demonstration outputs from a model trained on synthetic data. Do not use them to make operational security decisions.")
+
+def render_triage():
+    st.title("Traffic Triage")
+    st.write("Upload an authorized, sanitized flow CSV to score it with the demonstration model.")
+    st.info("Required columns: duration_sec, src_bytes, dst_bytes, requests_per_min, error_rate, protocol, service. No packet payloads, credentials, or personal data.")
+    file = st.file_uploader("Choose flow CSV", type=["csv"], key="triage_upload")
+    if file:
+        try:
+            frame = load_and_validate_flows(pd.read_csv(file), require_target=False)
+            result = score_batch(demo_models()[-1].pipeline, frame, use_ratios=True)
+            st.metric("Records scored", f"{len(result):,}")
+            st.metric("Flagged for human review", f"{(result['triage_verdict'] == 'SUSPICIOUS').sum():,}")
+            st.dataframe(result.sort_values("ml_risk_score", ascending=False), use_container_width=True, hide_index=True)
+            st.download_button("Download triage results CSV", result.to_csv(index=False),
+                               "security_triage_results.csv", "text/csv")
+            st.warning("This model was trained on synthetic data. Uploaded data is not evidence of a real attack; validate against a representative, labeled dataset before any operational use.")
+        except Exception as exc:
+            st.error(f"Could not process this file: {exc}")
+
+def render_model_lab():
+    st.title("Model Lab")
+    st.caption("Synthetic-data demonstration experiments — not benchmark evidence.")
+    if st.button("Train / refresh demonstration experiments", type="primary"):
+        st.cache_resource.clear()
+        st.rerun()
+    rows = []
+    for item in demo_models():
+        rows.append({"Experiment": item.name, "Model": item.model_type,
+                     "Feature set": item.feature_set, "Accuracy": item.accuracy,
+                     "Precision": item.precision, "Recall": item.recall, "F1": item.f1})
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    st.subheader("Confusion matrices")
+    for item in demo_models():
+        st.markdown(f"**{item.name}**")
+        st.dataframe(pd.DataFrame(item.cm, index=["Actual normal","Actual attack"],
+                                  columns=["Predicted normal","Predicted attack"]),
+                     use_container_width=True)
+    st.caption("These values are generated by a random stratified holdout over synthetic data. They must never be reported as UNSW-NB15 or real-world performance.")
+
+def render_benchmark():
+    st.title("UNSW-NB15 Benchmark")
+    st.write("Run the course benchmark using the official, separately supplied training and testing CSV files.")
+    st.markdown("[Official dataset and documentation](https://research.unsw.edu.au/projects/unsw-nb15-dataset)")
+    train_file = st.file_uploader("UNSW-NB15 training CSV", type=["csv"], key="unsw_train")
+    test_file = st.file_uploader("UNSW-NB15 testing CSV", type=["csv"], key="unsw_test")
+    if not train_file or not test_file:
+        st.info("Upload both official partitions to enable audit, EDA, and held-out model experiments.")
+        return
+    try:
+        train = read_csv_upload(train_file)
+        test = read_csv_upload(test_file)
+        train_clean = prepare_labels(train)
+        test_clean = prepare_labels(test)
+    except Exception as exc:
+        st.error(f"Dataset validation failed: {exc}")
+        return
+    audit_tab, eda_tab, experiments_tab = st.tabs(["Dataset audit","Exploratory analysis","Experiments"])
+    with audit_tab:
+        audits = {train_file.name: audit_frame(train, train_file.name),
+                  test_file.name: audit_frame(test, test_file.name)}
+        st.json(audits)
+        st.download_button("Download audit JSON", json.dumps(audits, indent=2),
+                           "unsw_nb15_audit.json", "application/json")
+    with eda_tab:
+        st.write(f"Valid training rows: {len(train_clean):,}")
+        figures = make_eda_figures(train_clean)
+        for fig in figures:
+            st.pyplot(fig, clear_figure=True)
+        if len(figures) < 4:
+            st.warning("Fewer than four plots were generated. Document the available feature limitation.")
+    with experiments_tab:
+        st.write("The publisher's train/test split is preserved. Preprocessing is fitted within each training pipeline.")
+        if st.button("Run three official-partition experiments", type="primary"):
+            with st.spinner("Training Logistic Regression, Random Forest, and Extra Trees..."):
+                try:
+                    metrics, models = run_official_experiments(train_clean, test_clean)
+                    st.session_state["unsw_metrics"] = metrics
+                    st.session_state["unsw_models"] = models
+                except Exception as exc:
+                    st.error(f"Experiment failed: {exc}")
+        if "unsw_metrics" in st.session_state:
+            metrics = st.session_state["unsw_metrics"]
+            st.dataframe(metrics, use_container_width=True, hide_index=True)
+            st.download_button("Download benchmark metrics CSV", metrics.to_csv(index=False),
+                               "unsw_nb15_metrics.csv", "text/csv")
+            for model in st.session_state["unsw_models"]:
+                st.markdown(f"**{model['name']}**")
+                st.dataframe(pd.DataFrame(model["confusion_matrix"],
+                    index=["Actual normal","Actual attack"],
+                    columns=["Predicted normal","Predicted attack"]), use_container_width=True)
+
+def render_alerts():
+    st.title("Alerts & Incident Review")
+    st.info("This release provides analyst triage outputs and downloadable evidence. It does not send notifications or create durable incident tickets.")
+    st.subheader("Review guidance")
     st.markdown("""
-**Target:** label (0 = normal, 1 = attack).
-
-**Excluded predictors:** label, attack_cat, row IDs, IP addresses and timestamps. attack_cat reveals attack subtype and is therefore excluded from binary classification.
-
-**Experiments:** Logistic Regression baseline, Random Forest, Extra Trees.
-
-**Leakage control:** use the publisher's official train/test files without recombining them. Imputation, scaling and one-hot encoding are fitted within pipelines on training data only.
-
-**Interpretation:** recall is important because false negatives are missed attacks; precision and false-positive counts matter because excessive false alarms burden analysts. Accuracy alone is insufficient.
-
-**Limitations:** UNSW-NB15 is an older benchmark with synthetic attack behaviours. Scores do not establish performance on modern operational networks.
+- Validate the source, time window, and collection method.
+- Check whether the flow is expected for the asset and service.
+- Correlate with firewall, DNS, endpoint, and identity telemetry.
+- Record analyst disposition and supporting evidence in your approved case system.
+- Escalate only under your organization's incident-response procedure.
 """)
+    st.warning("No automatic blocking, scanning, exploitation, or containment is performed.")
+
+def render_system():
+    st.title("System Health")
+    checks = {
+        "Streamlit runtime": st.__version__,
+        "Python": platform.python_version(),
+        "Pandas": pd.__version__,
+        "Demo data generator": "Available",
+        "Synthetic model pipeline": "Loaded",
+        "Live network collector": "Not configured",
+        "Persistent incident database": "Not configured",
+        "Authentication / roles": "Not configured",
+        "Production alert delivery": "Not configured",
+    }
+    st.table(pd.DataFrame([{"Component":k,"Status":v} for k,v in checks.items()]))
+    st.caption(f"Application session timestamp (UTC): {datetime.now(timezone.utc).isoformat()}")
+    st.warning("A healthy Streamlit page does not prove live detection capability. Operational deployment needs authorized telemetry ingestion, persistent storage, access control, monitoring, and validation on representative local data.")
+
+with st.sidebar:
+    st.title("🛡️ Security AI")
+    st.caption("Analyst Workbench")
+    page = st.radio("Workspace", [
+        "Overview", "Traffic Triage", "Model Lab", "UNSW-NB15 Benchmark",
+        "Alerts & Review", "System Health"
+    ])
+    st.divider()
+    st.caption("Build status: research / demonstration")
+    st.caption("No live sensor connected")
+
+if page == "Overview":
+    render_overview()
+elif page == "Traffic Triage":
+    render_triage()
+elif page == "Model Lab":
+    render_model_lab()
+elif page == "UNSW-NB15 Benchmark":
+    render_benchmark()
+elif page == "Alerts & Review":
+    render_alerts()
+else:
+    render_system()
