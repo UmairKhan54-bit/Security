@@ -1,0 +1,38 @@
+import pandas as pd
+from sqlalchemy import create_engine
+from src.incident_store import initialize_database, create_incidents, list_incidents, update_incident
+
+
+def test_incident_register_create_list_and_update(tmp_path):
+    db = tmp_path / "incidents.db"
+    engine = create_engine(f"sqlite:///{db}", future=True)
+    initialize_database(engine)
+    count = create_incidents(engine, [{
+        "ml_risk_score": 0.91,
+        "triage_verdict": "SUSPICIOUS",
+        "protocol": "tcp",
+        "service": "https",
+        "requests_per_min": 450,
+        "error_rate": 0.7,
+    }], "test.csv")
+    assert count == 1
+    records = list_incidents(engine)
+    assert len(records) == 1
+    assert records[0]["status"] == "Open"
+    assert records[0]["source"] == "test.csv"
+    assert update_incident(engine, records[0]["id"], "Investigating", "Reviewing evidence")
+    updated = list_incidents(engine)[0]
+    assert updated["status"] == "Investigating"
+    assert updated["analyst_notes"] == "Reviewing evidence"
+
+
+def test_incident_register_rejects_invalid_status(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'incidents.db'}", future=True)
+    initialize_database(engine)
+    create_incidents(engine, [{"ml_risk_score": 0.8}], "unit-test")
+    incident_id = list_incidents(engine)[0]["id"]
+    try:
+        update_incident(engine, incident_id, "Delete everything", "invalid")
+        assert False, "Expected invalid status to be rejected"
+    except ValueError:
+        pass
