@@ -7,3 +7,5 @@ __pycache__/
 .env.*
 data/raw/*.csv
 data/raw/*.pcap
+
+data/raw/UNSW-NB15/*.csv
