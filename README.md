@@ -19,6 +19,22 @@ The UNSW-NB15 Benchmark workspace accepts the publisher's official training and 
 
 Dataset: https://research.unsw.edu.au/projects/unsw-nb15-dataset
 
+
+### Download the UNSW-NB15 benchmark files
+
+The benchmark CSVs are intentionally **not committed** to this public code repository. Download the two pinned files from the public Git LFS mirror into the expected local data folder:
+
+```bash
+python scripts/download_unsw_nb15.py
+```
+
+The script verifies each downloaded file against its pinned SHA-256 and checks the expected CSV row count, the `label` column, and both binary classes before accepting it. It writes:
+
+- `data/raw/UNSW-NB15/UNSW_NB15_training-set.csv`
+- `data/raw/UNSW-NB15/UNSW_NB15_testing-set.csv`
+
+**Provenance note:** the download host is a community GitHub mirror of the UNSW-NB15 dataset, not the UNSW website itself. The original dataset and citation information are documented at https://research.unsw.edu.au/projects/unsw-nb15-dataset. Review `docs/dataset_audit.md` and report the mirror provenance accurately in academic submissions. Do not describe a mirror download as a direct UNSW download.
+
 ## Dashboard workspaces
 
 - **Overview** — demo KPIs, triage distribution, risk bands, and sample review queue.
