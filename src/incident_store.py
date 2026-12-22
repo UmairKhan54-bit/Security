@@ -105,17 +105,15 @@ def create_incidents(engine: Engine, rows, source: str, actor: str = "system") -
                 "requests_per_min": _safe_float(row.get("requests_per_min")),
                 "error_rate": _safe_float(row.get("error_rate")),
             }
-            result = conn.execute(text("""
+            incident_id = conn.execute(text("""
                 INSERT INTO incidents
                 (created_at, source, risk_score, verdict, protocol, service,
                  requests_per_min, error_rate)
                 VALUES
                 (:created_at, :source, :risk_score, :verdict, :protocol, :service,
                  :requests_per_min, :error_rate)
-            """), values)
-            incident_id = result.lastrowid
-            if incident_id is None:
-                incident_id = conn.execute(text("SELECT MAX(id) FROM incidents")).scalar_one()
+                RETURNING id
+            """), values).scalar_one()
             _event(conn, incident_id, actor, "CREATED",
                    "Incident created from triage upload; initial status Open.")
             count += 1
