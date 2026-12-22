@@ -25,6 +25,7 @@ Dataset: https://research.unsw.edu.au/projects/unsw-nb15-dataset
 - **Traffic Triage** — upload and score sanitized flow CSV files; export results.
 - **Model Lab** — synthetic-data model comparison and confusion matrices.
 - **UNSW-NB15 Benchmark** — official partition audit, EDA, experiments, and metric export.
+- **Incident Register** — save flagged CSV records, track case status, add analyst notes, and export cases. Uses SQLAlchemy with SQLite locally or PostgreSQL through `DATABASE_URL`.
 - **Alerts & Review** — human-review guidance and limitations.
 - **System Health** — runtime versions and explicit status of capabilities not yet configured.
 
@@ -36,7 +37,7 @@ Dataset: https://research.unsw.edu.au/projects/unsw-nb15-dataset
 4. Main file path: `app.py`
 5. Select **Deploy**.
 
-No secrets are required for the current research/demo release.
+No secrets are required to open the demo. For durable hosted incident storage, provision a managed PostgreSQL database and add its connection string as the Streamlit secret `DATABASE_URL`. SQLite is intended for local development; Streamlit Community Cloud local storage is ephemeral.
 
 ## Local setup
 
@@ -65,12 +66,12 @@ streamlit run app.py
 
 ## What this release is not
 
-This is **not yet a production IDS/IPS or SOC platform**. It does not capture live packets, connect to firewalls/EDR/SIEM, continuously ingest telemetry, persist incidents in a database, provide user authentication or role-based access, send production alerts, or automatically block traffic. The System Health page reports these gaps explicitly.
+This is **not yet a production IDS/IPS or SOC platform**. It does not capture live packets, connect to firewalls/EDR/SIEM, continuously ingest telemetry, provide user authentication or role-based access, send production alerts, or automatically block traffic. The incident register can persist analyst-entered cases when configured with managed PostgreSQL; without it, the local SQLite database is not durable on Streamlit Community Cloud. The System Health page reports these gaps explicitly.
 
 A real deployment would require, at minimum:
 - an authorized network-flow/log collector and secure ingestion API;
 - validated model training on representative, labeled local traffic;
-- durable database storage, retention controls, and audit logs;
+- managed PostgreSQL database storage, retention controls, database backups, and audit logs;
 - authentication, roles, and tenant isolation;
 - alert routing, incident lifecycle, and analyst feedback;
 - monitoring, load/security testing, privacy review, and documented operational procedures.
