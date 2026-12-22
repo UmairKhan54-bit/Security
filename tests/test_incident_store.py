@@ -1,6 +1,6 @@
 import pandas as pd
 from sqlalchemy import create_engine
-from src.incident_store import initialize_database, create_incidents, list_incidents, update_incident
+from src.incident_store import initialize_database, create_incidents, list_incidents, list_incident_events, update_incident
 
 
 def test_incident_register_create_list_and_update(tmp_path):
@@ -14,16 +14,24 @@ def test_incident_register_create_list_and_update(tmp_path):
         "service": "https",
         "requests_per_min": 450,
         "error_rate": 0.7,
-    }], "test.csv")
+    }], "test.csv", actor="analyst1")
     assert count == 1
     records = list_incidents(engine)
     assert len(records) == 1
     assert records[0]["status"] == "Open"
     assert records[0]["source"] == "test.csv"
-    assert update_incident(engine, records[0]["id"], "Investigating", "Reviewing evidence")
+    events = list_incident_events(engine, records[0]["id"])
+    assert len(events) == 1
+    assert events[0]["action"] == "CREATED"
+    assert events[0]["actor"] == "analyst1"
+    assert update_incident(engine, records[0]["id"], "Investigating", "Reviewing evidence", actor="analyst1")
     updated = list_incidents(engine)[0]
     assert updated["status"] == "Investigating"
     assert updated["analyst_notes"] == "Reviewing evidence"
+    events = list_incident_events(engine, records[0]["id"])
+    assert len(events) == 2
+    assert events[0]["action"] == "UPDATED"
+    assert "Investigating" in events[0]["details"]
 
 
 def test_incident_register_rejects_invalid_status(tmp_path):
