@@ -12,6 +12,7 @@ import streamlit as st
 
 from src.data_io import generate_synthetic_flows, load_and_validate_flows
 from src.model import run_experiments, score_batch
+from src.incident_store import build_engine, initialize_database, create_incidents, list_incidents, update_incident
 from src.unsw_pipeline import (
     read_csv_upload, audit_frame, prepare_labels,
     run_official_experiments, make_eda_figures,
@@ -30,6 +31,17 @@ st.markdown("""
 [data-testid="stMetric"] {background: rgba(120,120,120,.07); padding: 14px; border-radius: 10px;}
 </style>
 """, unsafe_allow_html=True)
+
+@st.cache_resource
+def incident_engine():
+    db_url = None
+    try:
+        db_url = st.secrets.get("DATABASE_URL")
+    except Exception:
+        pass
+    engine = build_engine(db_url)
+    initialize_database(engine)
+    return engine
 
 @st.cache_data
 def demo_data():
@@ -91,6 +103,13 @@ def render_triage():
             st.dataframe(result.sort_values("ml_risk_score", ascending=False), use_container_width=True, hide_index=True)
             st.download_button("Download triage results CSV", result.to_csv(index=False),
                                "security_triage_results.csv", "text/csv")
+            if st.button("Save flagged records to Incident Register", type="primary"):
+                flagged = result[result["triage_verdict"] == "SUSPICIOUS"].to_dict(orient="records")
+                try:
+                    saved = create_incidents(incident_engine(), flagged, file.name)
+                    st.success(f"Saved {saved} incident review records.")
+                except Exception as exc:
+                    st.error(f"Could not save incidents: {exc}")
             st.warning("This model was trained on synthetic data. Uploaded data is not evidence of a real attack; validate against a representative, labeled dataset before any operational use.")
         except Exception as exc:
             st.error(f"Could not process this file: {exc}")
@@ -167,6 +186,35 @@ def render_benchmark():
                     index=["Actual normal","Actual attack"],
                     columns=["Predicted normal","Predicted attack"]), use_container_width=True)
 
+def render_incidents():
+    st.title("Incident Register")
+    st.caption("Persistent analyst case tracking. Configure DATABASE_URL to use managed PostgreSQL in hosted deployments.")
+    try:
+        engine = incident_engine()
+        records = list_incidents(engine)
+        if not records:
+            st.info("No incidents saved yet. Use Traffic Triage to analyse a sanitized flow CSV and save flagged records.")
+            return
+        frame = pd.DataFrame(records)
+        a, b, c = st.columns(3)
+        a.metric("Total records", len(frame))
+        b.metric("Open", int((frame["status"] == "Open").sum()))
+        c.metric("Investigating", int((frame["status"] == "Investigating").sum()))
+        st.dataframe(frame.drop(columns=["analyst_notes"]), use_container_width=True, hide_index=True)
+        st.download_button("Export incident register CSV", frame.to_csv(index=False), "incident_register.csv", "text/csv")
+        st.subheader("Update an incident")
+        selected = st.selectbox("Incident ID", frame["id"].tolist())
+        record = frame.loc[frame["id"] == selected].iloc[0]
+        statuses = ["Open", "Investigating", "Resolved", "False positive"]
+        status = st.selectbox("Status", statuses, index=statuses.index(record["status"]))
+        notes = st.text_area("Analyst notes", value=record["analyst_notes"], max_chars=5000)
+        if st.button("Save incident update", type="primary"):
+            update_incident(engine, int(selected), status, notes)
+            st.success("Incident updated.")
+            st.rerun()
+    except Exception as exc:
+        st.error(f"Incident database is unavailable: {exc}")
+
 def render_alerts():
     st.title("Alerts & Incident Review")
     st.info("This release provides analyst triage outputs and downloadable evidence. It does not send notifications or create durable incident tickets.")
@@ -202,7 +250,7 @@ with st.sidebar:
     st.caption("Analyst Workbench")
     page = st.radio("Workspace", [
         "Overview", "Traffic Triage", "Model Lab", "UNSW-NB15 Benchmark",
-        "Alerts & Review", "System Health"
+        "Incident Register", "Alerts & Review", "System Health"
     ])
     st.divider()
     st.caption("Build status: research / demonstration")
@@ -216,6 +264,8 @@ elif page == "Model Lab":
     render_model_lab()
 elif page == "UNSW-NB15 Benchmark":
     render_benchmark()
+elif page == "Incident Register":
+    render_incidents()
 elif page == "Alerts & Review":
     render_alerts()
 else:
