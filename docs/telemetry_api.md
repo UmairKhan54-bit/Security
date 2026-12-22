@@ -10,7 +10,7 @@ python -m pip install -r requirements.txt
 
 Set environment variables outside source control:
 
-- `SECURITY_API_TOKEN`: random secret of at least 32 characters.
+- `SECURITY_SENSOR_TOKENS`: comma-separated `sensor-id:token` pairs; each token must be at least 32 characters.
 - `DATABASE_URL`: SQLAlchemy URL for a managed PostgreSQL database.
 
 Then run:
@@ -23,7 +23,7 @@ Use a reverse proxy with HTTPS and network restrictions before exposing it beyon
 
 ## Health check
 
-`GET /health` reports API process availability only. It does not test database readiness or detection quality.
+`GET /health` checks database connectivity and reports the stored event count. It does not test sensor reachability or detection quality.
 
 ## Submit a batch
 
@@ -52,10 +52,10 @@ The current starter rules flag a flow if request rate is at least 300/minute or 
 
 ## Limitations before production
 
-- No TLS termination, API key rotation, per-sensor identities, or rate limiting is built into this starter.
-- No event deduplication/idempotency storage yet; clients should avoid blind retries.
-- The API stores flagged events as incidents, not every raw event.
-- The current incident schema does not retain the event ID, timestamp, source sensor or rule evidence as dedicated fields.
+- Per-sensor bearer credentials are supported, but token rotation tooling, rate limiting, TLS termination, and a secrets manager are not built in.
+- Event IDs are stored with a unique constraint; repeated IDs are acknowledged as duplicates and do not create a second incident.
+- All accepted metadata events are stored in `telemetry_events`; flagged events are additionally copied into the incident register.
+- The telemetry event table retains event ID, timestamp, sensor identity, metrics, verdict and rule evidence.
 - No queue, streaming broker, background workers, alert delivery, or service-level monitoring.
 - The API token is a shared bearer secret; use a secrets manager and rotate it.
 - The Streamlit UI and API are separate processes and require separately configured deployments.
