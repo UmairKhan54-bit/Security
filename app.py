@@ -230,14 +230,26 @@ def render_alerts():
 
 def render_system():
     st.title("System Health")
+    database_status = "Unavailable"
+    database_mode = "SQLite local (ephemeral on Streamlit Cloud)"
+    try:
+        engine = incident_engine()
+        with engine.connect() as connection:
+            connection.exec_driver_sql("SELECT 1")
+        database_status = "Connected"
+        if engine.dialect.name == "postgresql":
+            database_mode = "Managed PostgreSQL"
+    except Exception as exc:
+        database_status = f"Error: {str(exc)[:160]}"
     checks = {
         "Streamlit runtime": st.__version__,
         "Python": platform.python_version(),
         "Pandas": pd.__version__,
         "Demo data generator": "Available",
         "Synthetic model pipeline": "Loaded",
+        "Incident database": database_status,
+        "Database mode": database_mode,
         "Live network collector": "Not configured",
-        "Persistent incident database": "Not configured",
         "Authentication / roles": "Not configured",
         "Production alert delivery": "Not configured",
     }
