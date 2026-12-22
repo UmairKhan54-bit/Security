@@ -132,7 +132,7 @@ def render_start_here():
             "training and testing partition files rather than randomly splitting the official files."
         )
         st.markdown("#### Files configured in the project downloader")
-        st.table(pd.DataFrame([
+        st.dataframe(pd.DataFrame([
             {"Partition": "Training set", "Rows": "175,341", "Purpose": "Fit preprocessing and train models"},
             {"Partition": "Testing set", "Rows": "82,332", "Purpose": "Held-out evaluation only"},
             {"Partition total": "Both partitions", "Rows": "257,673", "Purpose": "Configured train/test workflow"},
@@ -181,7 +181,7 @@ def render_start_here():
             "- Scale numeric features and one-hot encode categorical features inside an sklearn Pipeline."
         )
         st.markdown("#### 2. Models used")
-        st.table(pd.DataFrame([
+        st.dataframe(pd.DataFrame([
             {"Model": "Logistic Regression", "Role": "Interpretable baseline classifier"},
             {"Model": "Random Forest", "Role": "Tree ensemble that can learn non-linear patterns"},
             {"Model": "Extra Trees", "Role": "Randomized tree ensemble used for comparison"},
@@ -209,7 +209,7 @@ def render_start_here():
     with stack:
         st.header("Technology stack and libraries")
         st.write("These packages are declared in requirements.txt and used by the project:")
-        st.table(pd.DataFrame([
+        st.dataframe(pd.DataFrame([
             {"Library": "Python", "How it is used": "Main language for the app, data processing, ML and API."},
             {"Library": "Streamlit", "How it is used": "Web dashboard, navigation, uploads, tables, charts and downloads."},
             {"Library": "Pandas", "How it is used": "Read CSV files, clean tabular data, transform features and show results."},
@@ -225,7 +225,7 @@ def render_start_here():
             {"Library": "Pytest", "How it is used": "Automated tests for project functionality."},
         ]), use_container_width=True, hide_index=True)
         st.markdown("#### Important source files")
-        st.table(pd.DataFrame([
+        st.dataframe(pd.DataFrame([
             {"File": "app.py", "Responsibility": "Streamlit pages, dashboard navigation and this presentation."},
             {"File": "src/data_io.py", "Responsibility": "Synthetic demo-flow generation and flow CSV validation."},
             {"File": "src/model.py", "Responsibility": "Demo model experiments, preprocessing and batch scoring."},
@@ -569,7 +569,7 @@ def render_system():
         "Authentication / roles": "Configured · " + current_user["role"],
         "Production alert delivery": "Not configured",
     }
-    st.table(pd.DataFrame([{"Component":k,"Status":v} for k,v in checks.items()]))
+    st.dataframe(pd.DataFrame([{"Component":k,"Status":v} for k,v in checks.items()]))
     st.caption(f"Application session timestamp (UTC): {datetime.now(timezone.utc).isoformat()}")
     st.warning("A healthy Streamlit page does not prove live detection capability. Operational deployment needs authorized telemetry ingestion, persistent storage, access control, monitoring, and validation on representative local data.")
 
