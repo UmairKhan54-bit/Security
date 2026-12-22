@@ -12,7 +12,9 @@ def test_excludes_target_attack_category_and_id():
 
 def test_invalid_target_rows_are_filtered():
     frame=sample(); frame.loc[0,"label"]=7
-    with pytest.raises(ValueError,match="Both label classes"): prepare_labels(frame)
+    cleaned = prepare_labels(frame)
+    assert len(cleaned) == 3
+    assert cleaned["label"].tolist() == [1, 0, 1]
 
 def test_empty_audit_rejected():
     with pytest.raises(ValueError,match="empty"): audit_frame(pd.DataFrame())
