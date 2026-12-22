@@ -12,7 +12,7 @@ import streamlit as st
 
 from src.data_io import generate_synthetic_flows, load_and_validate_flows
 from src.model import run_experiments, score_batch
-from src.incident_store import build_engine, initialize_database, create_incidents, list_incidents, update_incident
+from src.incident_store import build_engine, initialize_database, create_incidents, list_incidents, list_incident_events, update_incident
 from src.auth import authenticate
 from src.unsw_pipeline import (
     read_csv_upload, audit_frame, prepare_labels,
@@ -107,7 +107,7 @@ def render_triage():
             if current_user["role"] in {"admin", "analyst"} and st.button("Save flagged records to Incident Register", type="primary"):
                 flagged = result[result["triage_verdict"] == "SUSPICIOUS"].to_dict(orient="records")
                 try:
-                    saved = create_incidents(incident_engine(), flagged, file.name)
+                    saved = create_incidents(incident_engine(), flagged, file.name, actor=current_user["username"])
                     st.success(f"Saved {saved} incident review records.")
                 except Exception as exc:
                     st.error(f"Could not save incidents: {exc}")
@@ -211,11 +211,18 @@ def render_incidents():
             status = st.selectbox("Status", statuses, index=statuses.index(record["status"]))
             notes = st.text_area("Analyst notes", value=record["analyst_notes"], max_chars=5000)
             if st.button("Save incident update", type="primary"):
-                update_incident(engine, int(selected), status, notes)
-                st.success("Incident updated.")
+                update_incident(engine, int(selected), status, notes, actor=current_user["username"])
+                    st.success("Incident updated.")
                 st.rerun()
         else:
             st.info("Viewer role: read-only access.")
+        st.subheader("Incident activity history")
+        history_id = st.selectbox("View activity for incident", frame["id"].tolist(), key="history_incident_id")
+        events = list_incident_events(engine, int(history_id))
+        if events:
+            st.dataframe(pd.DataFrame(events), use_container_width=True, hide_index=True)
+        else:
+            st.caption("No activity has been recorded for this incident yet.")
     except Exception as exc:
         st.error(f"Incident database is unavailable: {exc}")
 
@@ -254,7 +261,7 @@ def render_system():
         "Incident database": database_status,
         "Database mode": database_mode,
         "Live network collector": "Not configured",
-        "Authentication / roles": "Not configured",
+        "Authentication / roles": "Configured · " + current_user["role"],
         "Production alert delivery": "Not configured",
     }
     st.table(pd.DataFrame([{"Component":k,"Status":v} for k,v in checks.items()]))
