@@ -55,6 +55,7 @@ def validate_users(users) -> tuple[list[dict], list[str]]:
             errors.append(f"USERS entry {index} is missing username.")
         elif key in seen:
             errors.append(f"Duplicate username configured: {username}.")
+            continue
         else:
             seen.add(key)
         if role not in ROLES:
