@@ -1,6 +1,6 @@
 import pandas as pd
 from sqlalchemy import create_engine
-from src.incident_store import initialize_database, create_incidents, list_incidents, list_incident_events, update_incident
+from src.incident_store import initialize_database, create_incidents, list_incidents, list_incident_events, update_incident, store_telemetry_event, telemetry_event_count
 
 
 def test_incident_register_create_list_and_update(tmp_path):
@@ -44,3 +44,24 @@ def test_incident_register_rejects_invalid_status(tmp_path):
         assert False, "Expected invalid status to be rejected"
     except ValueError:
         pass
+
+
+
+def test_telemetry_event_storage_and_duplicate_protection(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'telemetry.db'}", future=True)
+    initialize_database(engine)
+    event = {
+        "event_id": "sensor-a-0001",
+        "timestamp": "2026-12-22T12:00:00Z",
+        "protocol": "tcp",
+        "service": "https",
+        "duration_sec": 1.5,
+        "src_bytes": 100,
+        "dst_bytes": 200,
+        "requests_per_min": 350,
+        "error_rate": 0.7,
+    }
+    assert store_telemetry_event(engine, event, "sensor-a", 1.0, "SUSPICIOUS",
+                                 ["request_rate_threshold", "error_rate_threshold"])
+    assert not store_telemetry_event(engine, event, "sensor-a", 1.0, "SUSPICIOUS", [])
+    assert telemetry_event_count(engine) == 1
