@@ -25,7 +25,7 @@ Dataset: https://research.unsw.edu.au/projects/unsw-nb15-dataset
 - **Traffic Triage** — upload and score sanitized flow CSV files; export results (admin/analyst only).
 - **Model Lab** — synthetic-data model comparison and confusion matrices.
 - **UNSW-NB15 Benchmark** — official partition audit, EDA, experiments, and metric export.
-- **Incident Register** — save flagged CSV records, track case status, add analyst notes, and export cases. Admin/analyst roles can update records; viewers are read-only. Uses SQLAlchemy with SQLite locally or PostgreSQL through `DATABASE_URL`.
+- **Incident Register** — save flagged CSV records, track case status, add analyst notes, inspect per-incident activity history, and export cases. Creation and update events record the signed-in actor and UTC timestamp. Admin/analyst roles can update records; viewers are read-only. Uses SQLAlchemy with SQLite locally or PostgreSQL through `DATABASE_URL`.
 - **Alerts & Review** — human-review guidance and limitations.
 - **System Health** — runtime versions and explicit status of capabilities not yet configured.
 
@@ -68,12 +68,12 @@ streamlit run app.py
 
 ## What this release is not
 
-This is **not yet a production IDS/IPS or SOC platform**. It does not capture live packets, connect to firewalls/EDR/SIEM, continuously ingest telemetry, provide enterprise identity management or tenant isolation, send production alerts, or automatically block traffic. A basic secrets-backed PBKDF2 login and admin/analyst/viewer workspace restrictions are implemented, but they are not a substitute for enterprise IAM, MFA, rate limiting, or independently enforced database permissions. The incident register can persist analyst-entered cases when configured with managed PostgreSQL; without it, the local SQLite database is not durable on Streamlit Community Cloud. The System Health page reports these gaps explicitly.
+This is **not yet a production IDS/IPS or SOC platform**. It does not capture live packets, connect to firewalls/EDR/SIEM, continuously ingest telemetry, provide enterprise identity management or tenant isolation, send production alerts, or automatically block traffic. A basic secrets-backed PBKDF2 login and admin/analyst/viewer workspace restrictions are implemented, but they are not a substitute for enterprise IAM, MFA, rate limiting, or independently enforced database permissions. The incident register can persist analyst-entered cases and application-level audit events when configured with managed PostgreSQL; without it, the local SQLite database is not durable on Streamlit Community Cloud. Audit events are append-only through the application interface, but database administrators can still alter the underlying database; external log export and restrictive database permissions are required for tamper resistance. The System Health page reports these gaps explicitly.
 
 A real deployment would require, at minimum:
 - an authorized network-flow/log collector and secure ingestion API;
 - validated model training on representative, labeled local traffic;
-- managed PostgreSQL database storage, retention controls, database backups, and audit logs;
+- managed PostgreSQL database storage, retention controls, database backups, and externally protected audit logs;
 - enterprise authentication, MFA, rate limiting, tenant isolation, and database-enforced authorization;
 - alert routing, incident lifecycle, and analyst feedback;
 - monitoring, load/security testing, privacy review, and documented operational procedures.
