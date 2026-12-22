@@ -212,7 +212,7 @@ def render_incidents():
             notes = st.text_area("Analyst notes", value=record["analyst_notes"], max_chars=5000)
             if st.button("Save incident update", type="primary"):
                 update_incident(engine, int(selected), status, notes, actor=current_user["username"])
-                    st.success("Incident updated.")
+                st.success("Incident updated.")
                 st.rerun()
         else:
             st.info("Viewer role: read-only access.")
