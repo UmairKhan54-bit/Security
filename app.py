@@ -269,34 +269,69 @@ def render_system():
     st.warning("A healthy Streamlit page does not prove live detection capability. Operational deployment needs authorized telemetry ingestion, persistent storage, access control, monitoring, and validation on representative local data.")
 
 def require_login():
+    import time
+    from src.auth import validate_users
+
     if "security_user" not in st.session_state:
         st.session_state["security_user"] = None
-    try:
-        users = st.secrets.get("USERS", [])
-    except Exception:
-        users = []
-    if not users:
-        st.title("🛡️ Security AI — Setup Required")
-        st.error("Authentication is not configured. Add USERS entries in Streamlit App Settings → Secrets. See docs/authentication_setup.md.")
-        st.stop()
-    if not st.session_state["security_user"]:
-        st.title("🛡️ Security AI")
-        st.subheader("Sign in")
-        with st.form("security_login"):
-            username = st.text_input("Username")
-            password = st.text_input("Password", type="password")
-            submitted = st.form_submit_button("Sign in", type="primary")
-        if submitted:
-            user = authenticate(username, password, users)
-            if user:
-                st.session_state["security_user"] = user
-                st.rerun()
-            else:
-                st.error("Invalid username or password.")
-        st.caption("Access is restricted to configured users. Contact your administrator if you need an account.")
-        st.stop()
-    return st.session_state["security_user"]
+    if "security_login_failures" not in st.session_state:
+        st.session_state["security_login_failures"] = 0
+    if "security_login_locked_until" not in st.session_state:
+        st.session_state["security_login_locked_until"] = 0.0
 
+    try:
+        configured_users = st.secrets.get("USERS", [])
+    except Exception:
+        configured_users = []
+    users, config_errors = validate_users(configured_users)
+    if not users or config_errors:
+        st.title("🛡️ Security AI — Authentication Setup")
+        st.error("The dashboard is locked because the USERS configuration is missing or invalid.")
+        for error in config_errors:
+            st.warning(error)
+        st.info("Follow docs/authentication_setup.md. Generate password hashes locally and add them privately under Streamlit App Settings → Secrets.")
+        st.stop()
+
+    now = time.time()
+    last_activity = st.session_state.get("security_last_activity", now)
+    if st.session_state.get("security_user") and now - last_activity > 30 * 60:
+        st.session_state["security_user"] = None
+        st.session_state.pop("security_last_activity", None)
+        st.warning("Your session expired after 30 minutes of inactivity. Please sign in again.")
+    if st.session_state.get("security_user"):
+        st.session_state["security_last_activity"] = now
+        return st.session_state["security_user"]
+
+    st.title("🛡️ Security AI")
+    st.subheader("Sign in")
+    locked_until = float(st.session_state.get("security_login_locked_until", 0.0))
+    remaining = int(locked_until - now)
+    if remaining > 0:
+        st.error(f"Too many unsuccessful attempts. Try again in about {remaining} seconds.")
+        st.stop()
+    with st.form("security_login"):
+        username = st.text_input("Username", autocomplete="username")
+        password = st.text_input("Password", type="password", autocomplete="current-password")
+        submitted = st.form_submit_button("Sign in", type="primary")
+    if submitted:
+        user = authenticate(username, password, users)
+        if user:
+            st.session_state["security_user"] = user
+            st.session_state["security_login_failures"] = 0
+            st.session_state["security_login_locked_until"] = 0.0
+            st.session_state["security_last_activity"] = time.time()
+            st.rerun()
+        else:
+            failures = int(st.session_state.get("security_login_failures", 0)) + 1
+            st.session_state["security_login_failures"] = failures
+            if failures >= 5:
+                st.session_state["security_login_locked_until"] = time.time() + 60
+                st.session_state["security_login_failures"] = 0
+                st.error("Too many unsuccessful attempts. Sign-in is temporarily paused for 60 seconds.")
+            else:
+                st.error(f"Invalid username or password. {5 - failures} attempt(s) before a 60-second pause.")
+    st.caption("Access is restricted to configured users. Contact your administrator if you need an account.")
+    st.stop()
 
 current_user = require_login()
 with st.sidebar:
@@ -304,7 +339,8 @@ with st.sidebar:
     st.caption("Analyst Workbench")
     st.caption("Signed in: " + current_user["username"] + " · " + current_user["role"].title())
     if st.button("Sign out"):
-        st.session_state["security_user"] = None
+        for key in ("security_user", "security_last_activity", "security_login_failures", "security_login_locked_until"):
+            st.session_state.pop(key, None)
         st.rerun()
     available_pages = ["Overview", "Model Lab", "UNSW-NB15 Benchmark", "Incident Register", "Alerts & Review", "System Health"]
     if current_user["role"] in {"admin", "analyst"}:
