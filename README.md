@@ -22,10 +22,10 @@ Dataset: https://research.unsw.edu.au/projects/unsw-nb15-dataset
 ## Dashboard workspaces
 
 - **Overview** — demo KPIs, triage distribution, risk bands, and sample review queue.
-- **Traffic Triage** — upload and score sanitized flow CSV files; export results.
+- **Traffic Triage** — upload and score sanitized flow CSV files; export results (admin/analyst only).
 - **Model Lab** — synthetic-data model comparison and confusion matrices.
 - **UNSW-NB15 Benchmark** — official partition audit, EDA, experiments, and metric export.
-- **Incident Register** — save flagged CSV records, track case status, add analyst notes, and export cases. Uses SQLAlchemy with SQLite locally or PostgreSQL through `DATABASE_URL`.
+- **Incident Register** — save flagged CSV records, track case status, add analyst notes, and export cases. Admin/analyst roles can update records; viewers are read-only. Uses SQLAlchemy with SQLite locally or PostgreSQL through `DATABASE_URL`.
 - **Alerts & Review** — human-review guidance and limitations.
 - **System Health** — runtime versions and explicit status of capabilities not yet configured.
 
@@ -37,7 +37,7 @@ Dataset: https://research.unsw.edu.au/projects/unsw-nb15-dataset
 4. Main file path: `app.py`
 5. Select **Deploy**.
 
-No secrets are required to open the demo. For durable hosted incident storage, provision a managed PostgreSQL database and add its connection string as the Streamlit secret `DATABASE_URL`. SQLite is intended for local development; Streamlit Community Cloud local storage is ephemeral.
+Authentication is required. Configure one or more PBKDF2 password hashes in the Streamlit secret `USERS`; follow `docs/authentication_setup.md` and use `scripts/generate_password_hash.py` locally. For durable hosted incident storage, provision managed PostgreSQL and add its connection string as the Streamlit secret `DATABASE_URL`. SQLite is intended for local development; Streamlit Community Cloud local storage is ephemeral.
 
 ## Local setup
 
@@ -58,21 +58,23 @@ streamlit run app.py
 - `app.py` — dashboard and Streamlit workspaces
 - `src/data_io.py` — synthetic demo flows and flow CSV validation
 - `src/model.py` — demo model training and batch scoring
+- `src/auth.py` — PBKDF2 password verification and role validation
+- `src/incident_store.py` — SQLAlchemy incident register
 - `src/unsw_pipeline.py` — UNSW-NB15 audit, EDA, and official-partition experiments
 - `src/alerts.py` — threshold/cooldown alert helper (not wired to production delivery)
 - `scripts/audit_unsw_nb15.py` — command-line dataset audit
 - `tests/` — automated edge-case and pipeline tests
-- `docs/` — proposal, assignment alignment, report and presentation materials
+- `docs/` — proposal, assignment alignment, report, presentation, authentication and database setup guides
 
 ## What this release is not
 
-This is **not yet a production IDS/IPS or SOC platform**. It does not capture live packets, connect to firewalls/EDR/SIEM, continuously ingest telemetry, provide user authentication or role-based access, send production alerts, or automatically block traffic. The incident register can persist analyst-entered cases when configured with managed PostgreSQL; without it, the local SQLite database is not durable on Streamlit Community Cloud. The System Health page reports these gaps explicitly.
+This is **not yet a production IDS/IPS or SOC platform**. It does not capture live packets, connect to firewalls/EDR/SIEM, continuously ingest telemetry, provide enterprise identity management or tenant isolation, send production alerts, or automatically block traffic. A basic secrets-backed PBKDF2 login and admin/analyst/viewer workspace restrictions are implemented, but they are not a substitute for enterprise IAM, MFA, rate limiting, or independently enforced database permissions. The incident register can persist analyst-entered cases when configured with managed PostgreSQL; without it, the local SQLite database is not durable on Streamlit Community Cloud. The System Health page reports these gaps explicitly.
 
 A real deployment would require, at minimum:
 - an authorized network-flow/log collector and secure ingestion API;
 - validated model training on representative, labeled local traffic;
 - managed PostgreSQL database storage, retention controls, database backups, and audit logs;
-- authentication, roles, and tenant isolation;
+- enterprise authentication, MFA, rate limiting, tenant isolation, and database-enforced authorization;
 - alert routing, incident lifecycle, and analyst feedback;
 - monitoring, load/security testing, privacy review, and documented operational procedures.
 
