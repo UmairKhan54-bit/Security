@@ -287,7 +287,7 @@ def require_login():
     if not isinstance(configured_users, (list, tuple)) or not configured_users:
         config_errors.append("Add at least one [[USERS]] account in Streamlit Secrets.")
     else:
-        hash_pattern = re.compile(r"^pbkdf2_sha256\\$[A-Za-z0-9_-]{16,}\\$[A-Za-z0-9_-]{40,}$")
+        hash_pattern = re.compile(r"^pbkdf2_sha256\$[A-Za-z0-9_-]{16,}\$[A-Za-z0-9_-]{40,}$")
         for index, configured_user in enumerate(configured_users, start=1):
             if not isinstance(configured_user, dict):
                 config_errors.append(f"USERS entry {index} must be a TOML table.")
