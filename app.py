@@ -99,9 +99,9 @@ def render_start_here():
     )
 
     tabs = st.tabs([
-        "Problem & objectives", "Dataset", "Methodology & models",
-        "Libraries & implementation", "Dashboard modules",
-        "Live monitoring architecture", "Limitations & future scope"
+        "Problem & objectives", "Dataset", "Research & our work",
+        "Methodology & models", "Libraries & implementation",
+        "Dashboard modules", "Live monitoring architecture", "Limitations & future scope"
     ])
 
     with tabs[0]:
@@ -153,7 +153,62 @@ def render_start_here():
             "be stated accurately in the project report."
         )
 
+
     with tabs[2]:
+        st.header("Research foundation and our implementation")
+        st.subheader("Primary research paper")
+        st.markdown(
+            "**Moustafa, N. and Slay, J. (2015).** *UNSW-NB15: A Comprehensive Data Set "
+            "for Network Intrusion Detection Systems (UNSW-NB15 Network Data Set).* "
+            "Military Communications and Information Systems Conference (MilCIS), 2015. "
+            "[Read the paper](https://doi.org/10.1109/MilCIS.2015.7348942)."
+        )
+        st.markdown(
+            "This research introduces the UNSW-NB15 dataset for network intrusion-detection "
+            "research. It provides labelled network-traffic records that can be used to develop "
+            "and evaluate machine-learning approaches. Our project uses this dataset as its "
+            "research and evaluation foundation; our dashboard and application code are our "
+            "own implementation, not a reproduction of the paper's complete system."
+        )
+        st.subheader("What the research contributes")
+        st.markdown(
+            "- A labelled dataset of network activity for intrusion-detection research.\n"
+            "- Normal and attack traffic examples suitable for supervised classification.\n"
+            "- Multiple attack categories for studying different types of malicious activity.\n"
+            "- A benchmark dataset that researchers can use to compare detection approaches."
+        )
+        st.subheader("What we have implemented in this project")
+        st.dataframe(pd.DataFrame([
+            {"Our work": "Dataset workflow", "Implementation": "Added a workflow to load, validate, audit, and explore UNSW-NB15 training and testing CSV files."},
+            {"Our work": "Data preparation", "Implementation": "Implemented label preparation and model preprocessing for the benchmark pipeline."},
+            {"Our work": "Machine-learning experiments", "Implementation": "Added Logistic Regression, Random Forest, and Extra Trees experiments for the UNSW train/test workflow."},
+            {"Our work": "Model evaluation", "Implementation": "Added accuracy, precision, recall, F1-score, and confusion-matrix reporting."},
+            {"Our work": "Exploratory data analysis", "Implementation": "Added dataset audit information and visual analysis for the uploaded training data."},
+            {"Our work": "Interactive dashboard", "Implementation": "Built Streamlit pages for project overview, traffic analysis, model experiments, incident review, and system status."},
+            {"Our work": "Traffic demonstration", "Implementation": "Added synthetic sample traffic and a demonstration scoring workflow to show the interface when benchmark files are not supplied."},
+            {"Our work": "Incident management", "Implementation": "Added incident records, analyst notes, status updates, and activity history."},
+            {"Our work": "API prototype", "Implementation": "Added a separate FastAPI prototype for receiving flow metadata; it is not yet connected to a real network collector or the dashboard live view."},
+        ]), use_container_width=True, hide_index=True)
+        st.subheader("Research paper vs. our project")
+        st.markdown(
+            "- **From the research:** the UNSW-NB15 dataset and its role in intrusion-detection evaluation.\n"
+            "- **Our implementation:** the data-processing workflow, model experiments, evaluation interface, "
+            "Streamlit dashboard, incident-review module, and API prototype.\n"
+            "- **Not claimed:** we do not claim to have created the UNSW-NB15 dataset or reproduced every "
+            "experiment from the original paper."
+        )
+        st.warning(
+            "The benchmark workflow is implemented, but its results must only be presented as completed "
+            "experimental findings after the actual UNSW-NB15 files have been uploaded and the experiments "
+            "have successfully run. The synthetic-data demo scores are not research benchmark results."
+        )
+        st.subheader("Dataset and research links")
+        st.markdown(
+            "- [Original research paper (IEEE DOI)](https://doi.org/10.1109/MilCIS.2015.7348942)\n"
+            "- [Official UNSW-NB15 dataset page](https://research.unsw.edu.au/projects/unsw-nb15-dataset)"
+        )
+
+    with tabs[3]:
         st.header("Methodology and machine-learning models")
         st.markdown(
             "1. **Data validation:** inspect the input files, columns, labels, and missing values.\n"
